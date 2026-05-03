@@ -14,39 +14,43 @@ export default function Page() {
   const configured = isLiveConfigured();
   const t = ukNow();
 
-  // Server-rendered initial recs (will refresh client-side)
   const today = new Date();
   const isWeekday = today.getUTCDay() >= 1 && today.getUTCDay() <= 5;
   const recs = evaluateStrategies({ ukMinuteOfDay: t.minOfDay, isWeekday });
+
+  const totalTriggers = STRATEGIES.reduce((acc, s) => acc + s.n, 0);
+  const totalPnL = STRATEGIES.reduce((acc, s) => acc + s.totalPnL, 0);
+  const maxTradesPerDay = Math.max(...STRATEGIES.map(s => s.tradesPerSession));
 
   return (
     <div className="min-h-screen text-paper selection:bg-signal-amber/30">
       <Header liveConfigured={configured} />
 
       <main className="mx-auto max-w-[1400px] px-8 py-12 space-y-12">
-        {/* Hero — the brutal truth */}
+        {/* Hero */}
         <section className="grid grid-cols-12 gap-10 fade-up">
           <div className="col-span-7 space-y-6">
             <div>
               <span className="text-[10px] uppercase tracking-[0.22em] text-paper-dim font-mono">
                 Rung 3 · top setups, fully specified
               </span>
-              <h1 className="font-display text-[64px] leading-[0.95] tracking-tight text-paper mt-3">
-                Three edges<br />
+              <h1 className="font-display text-[60px] leading-[0.95] tracking-tight text-paper mt-3">
+                Five edges<br />
                 <span className="italic text-signal-amber">on a tape that hates scalpers.</span>
               </h1>
             </div>
             <p className="text-paper-mute text-[15px] leading-relaxed max-w-xl">
-              SONZ26 trades absorption-heavy. 93.6% of ticks sit at a one-tick spread, flow runs are
-              sticky but price barely moves, momentum-follow strategies bleed. The three setups
+              SONZ26 trades absorption-heavy. 93.6% of ticks sit at one-tick spread, flow runs are
+              sticky but price barely moves, momentum-follow strategies bleed. The five setups
               below all fade — they sell volatility back to the desk that just paid for it.
-              All clear PF ≥ 1.3 with revised slippage-aware sizing; one clears 6.37.
+              All clear PF ≥ 1.3 with revised slippage-aware sizing; the best one clears 2.18 with
+              n=449.
             </p>
             <div className="flex gap-8 pt-4 border-t border-ink-line/40 max-w-xl">
-              <Stat label="Strategies" value="3" />
-              <Stat label="Triggers backtested" value="571" />
-              <Stat label="Sample net P&L" value="+$19,030" />
-              <Stat label="Direction" value="Fade" />
+              <Stat label="Strategies" value="5" />
+              <Stat label="Triggers backtested" value={totalTriggers.toLocaleString()} />
+              <Stat label="Sample net P&L" value={`+$${totalPnL.toLocaleString("en-US", { maximumFractionDigits: 0 })}`} />
+              <Stat label="Max trades/day" value={maxTradesPerDay.toFixed(0)} />
             </div>
           </div>
 
@@ -55,10 +59,9 @@ export default function Page() {
           </div>
         </section>
 
-        {/* Sample facts */}
         <SampleFacts />
 
-        {/* Strategy cards */}
+        {/* Strategy cards — 2 wide rows: top row 2 (sniper+prime), 3 below */}
         <section className="space-y-8">
           <div className="flex items-baseline justify-between">
             <div>
@@ -66,7 +69,7 @@ export default function Page() {
                 The playbook
               </span>
               <h2 className="font-display text-4xl text-paper italic mt-2 tracking-tight">
-                Three setups, ranked by selectivity
+                Five setups, ranked by category
               </h2>
             </div>
             <span className="text-[11px] font-mono text-paper-dim">
@@ -74,35 +77,40 @@ export default function Page() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {STRATEGIES.map((s, i) => {
+          {/* Top tier: sniper + prime */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {STRATEGIES.slice(0, 2).map((s, i) => {
               const r = recs.find(x => x.strategy.id === s.id)!;
               return (
                 <StrategyCard
-                  key={s.id}
-                  strategy={s}
-                  status={r.status}
-                  reasoning={r.reasoning}
-                  confidenceNow={r.confidenceNow}
-                  index={i}
+                  key={s.id} strategy={s} status={r.status}
+                  reasoning={r.reasoning} confidenceNow={r.confidenceNow} index={i}
+                />
+              );
+            })}
+          </div>
+
+          {/* Second tier: fixing + workhorse + volume */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {STRATEGIES.slice(2).map((s, i) => {
+              const r = recs.find(x => x.strategy.id === s.id)!;
+              return (
+                <StrategyCard
+                  key={s.id} strategy={s} status={r.status}
+                  reasoning={r.reasoning} confidenceNow={r.confidenceNow} index={i + 2}
                 />
               );
             })}
           </div>
         </section>
 
-        {/* Performance + Heatmap */}
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <PerformanceChart strategies={STRATEGIES} />
           <TODHeatmap />
         </section>
 
-        {/* Live tape feed */}
-        <LiveTapePanel
-          initialStatus={{ configured, lastResult: undefined }}
-        />
+        <LiveTapePanel initialStatus={{ configured, lastResult: undefined }} />
 
-        {/* Doctrine reminders */}
         <section className="grid grid-cols-3 gap-6 pt-4">
           <Doctrine
             title="Three losers, day done."
@@ -119,7 +127,7 @@ export default function Page() {
         </section>
 
         <footer className="pt-8 border-t border-ink-line/40 flex items-center justify-between text-[10px] font-mono text-paper-dim">
-          <span>edge.desk · SONZ26 · v0.1 · 22-session backtest</span>
+          <span>edge.desk · SONZ26 · v0.2 · 5 strategies · 22-session backtest</span>
           <span>built with patience and brutal data hygiene</span>
         </footer>
       </main>
@@ -131,7 +139,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-[9px] uppercase tracking-[0.18em] text-paper-dim font-mono">{label}</span>
-      <span className="font-mono text-lg text-paper tabular-nums">{value}</span>
+      <span className="font-mono text-base text-paper tabular-nums">{value}</span>
     </div>
   );
 }

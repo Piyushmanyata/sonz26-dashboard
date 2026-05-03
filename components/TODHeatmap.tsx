@@ -4,7 +4,6 @@ import { STRATEGIES } from "@/lib/strategies";
 import { useEffect, useState } from "react";
 import { ukNow } from "@/lib/format";
 
-// 21 buckets × 30 min = 07:30 → 18:00 UK
 const BUCKETS = Array.from({ length: 21 }, (_, i) => {
   const start = 7 * 60 + 30 + i * 30;
   const h = Math.floor(start / 60);
@@ -13,9 +12,11 @@ const BUCKETS = Array.from({ length: 21 }, (_, i) => {
 });
 
 const STRATS = [
-  { id: "fixing", label: "Fixing", color: "#c9a957" },
-  { id: "prime", label: "Prime", color: "#7d9b6a" },
+  { id: "sniper",    label: "Sniper",    color: "#c9a957" },
+  { id: "prime",     label: "Prime",     color: "#7d9b6a" },
+  { id: "fixing",    label: "Fixing",    color: "#b8a45b" },
   { id: "workhorse", label: "Workhorse", color: "#6e8aa3" },
+  { id: "volume",    label: "Volume",    color: "#b8615b" },
 ];
 
 export function TODHeatmap() {
@@ -33,24 +34,21 @@ export function TODHeatmap() {
           Where the edges live
         </h3>
         <span className="text-[10px] uppercase tracking-[0.22em] text-paper-dim font-mono">
-          UK time · 30-min buckets
+          UK · 30-min buckets
         </span>
       </div>
       <p className="text-[12px] text-paper-mute mb-6 max-w-2xl leading-relaxed">
         Filled cells = active window. Dim cells = strategy doesn&apos;t trade this slot.
-        The vertical line is now.
+        Vertical line = now.
       </p>
 
-      <div className="space-y-3">
-        {/* Time axis */}
+      <div className="space-y-2.5">
         <div className="grid grid-cols-[80px_1fr] gap-3">
           <div />
           <div className="grid relative" style={{ gridTemplateColumns: "repeat(21, 1fr)" }}>
             {BUCKETS.map(b => (
               <div key={b.start} className="text-center">
-                <span className="font-mono text-[8px] text-paper-dim">
-                  {b.label.slice(0, 2)}
-                </span>
+                <span className="font-mono text-[8px] text-paper-dim">{b.label.slice(0, 2)}</span>
               </div>
             ))}
           </div>
@@ -72,7 +70,7 @@ export function TODHeatmap() {
                   return (
                     <div
                       key={b.start}
-                      className="h-7 mx-px relative"
+                      className="h-6 mx-px relative"
                       style={{
                         backgroundColor: active ? strat.color : "transparent",
                         opacity: active ? (isCurrent ? 1 : 0.6) : (excluded ? 0.4 : 0.1),
@@ -82,13 +80,10 @@ export function TODHeatmap() {
                     />
                   );
                 })}
-                {/* now indicator */}
                 {now.minOfDay >= 7*60+30 && now.minOfDay <= 18*60 && (
                   <div
                     className="absolute top-0 bottom-0 w-px bg-paper pointer-events-none"
-                    style={{
-                      left: `${((now.minOfDay - (7*60+30)) / (10.5 * 60)) * 100}%`,
-                    }}
+                    style={{ left: `${((now.minOfDay - (7*60+30)) / (10.5 * 60)) * 100}%` }}
                   >
                     <div className="absolute -top-1 -left-1 w-2 h-2 bg-paper rounded-full" />
                   </div>
@@ -99,7 +94,6 @@ export function TODHeatmap() {
         })}
       </div>
 
-      {/* Bucket detail under cursor */}
       <div className="mt-6 pt-5 border-t border-ink-line/40 grid grid-cols-3 gap-6 text-[12px]">
         <Legend label="Active window" colorBlock="#7d9b6a" />
         <Legend label="Strategy doesn't trade" colorBlock="#26262a40" />

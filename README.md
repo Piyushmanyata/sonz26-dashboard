@@ -1,43 +1,44 @@
 # edge.desk — SONZ26
 
-A scalper's dashboard for SONIA 3M Z26 futures. Three statistically-validated
-fade strategies, 22-session backtest, live recommendation engine, optional
-Hertshten API integration.
+Five validated fade strategies for SONIA 3M Z26 futures, packaged as a
+production-ready Next.js dashboard with live tape integration.
 
-## What this is
+## What changed in v0.2
 
-Quantitative microstructure analysis of 141,769 ticks across 22 sessions
-(2026-03-16 → 2026-04-29) compressed into a one-page playbook the trader
-can read in 30 seconds before a session.
+- Added **Sniper Fade** (PF 2.18, n=449, **88/100 confidence — the new flagship**)
+- Added **Volume Fade** for high-frequency days (PF 1.41, n=957, ~44 trades/day)
+- Re-ranked playbook by category: Core / Selective / Rare / Volume
+- Updated chart, heatmap, and live-tape panel for 5 strategies
 
-The tape characterization is brutal: SONZ26 trades absorption-heavy.
-93.6% of ticks sit at one-tick spread, flow runs are sticky but price
-barely moves, momentum-follow strategies bleed. **Every edge here is a fade.**
+## The five strategies
 
-## The three strategies
+All numbers net of $1.70/lot RT cost, sizing `floor(300 / ((stop_t + 1) × 17))`.
 
-All numbers net of $1.70/lot round-turn cost, with revised slippage-aware
-sizing: `lots = floor(300 / ((stop_t + 1) × 17)) = 5 lots @ 2t stop`.
-
-| # | Strategy | n | WR | PF | $/trade | Total | +sess | Worst | Conf |
-|---|---|---|---|---|---|---|---|---|---|
-| S1 | Fixing Window Fade | 95 | 89.5% | 6.37 | +$57.71 | +$5,482 | 18/19 | −$383 | 78 |
-| S2 | Prime-Time Fade    | 117 | 87.2% | 3.01 | +$44.53 | +$5,210 | 18/19 | −$26  | 84 |
-| S3 | Workhorse Fade     | 359 | 77.4% | 1.64 | +$23.23 | +$8,338 | 18/22 | −$272 | 76 |
+| # | Strategy | n | WR | PF | $/trade | Total | +sess | Worst | Trades/day | Conf |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | **Sniper Fade** | 449 | 80.4% | **2.18** | +$33.30 | **+$14,968** | **21/22** | −$102 | 20.4 | **88** |
+| 2 | Prime-Time Fade | 117 | 87.2% | 3.01 | +$44.53 | +$5,210 | 18/19 | −$26  | 5.3  | 84 |
+| 3 | Fixing Window | 95 | 89.5% | 6.37 | +$57.71 | +$5,482 | 18/19 | −$383 | 4.3  | 78 |
+| 4 | Workhorse Fade | 359 | 77.4% | 1.64 | +$23.23 | +$8,338 | 18/22 | −$272 | 16.3 | 76 |
+| 5 | Volume Fade | 957 | 73.2% | 1.41 | +$16.40 | **+$15,665** | 19/22 | −$1,377 | **43.5** | 64 |
 
 Common trigger: spread widens 1→2 ticks after a signed aggressor; passive
 limit on the side just consumed; stop 2t, target 1t, time stop 120s.
 
-The differentiators are time-of-day buckets and depth-confluence filter:
+The differentiators are time-of-day buckets, depth filter, and dedupe interval.
 
-- **Fixing Window** — only trades 16:00–16:30 UK. No depth filter (volume
-  is so heavy at the fix that the absorption mechanic dominates). Highest
-  expectancy per trade, but rarest setup.
-- **Prime-Time** — five buckets only (09:30, 10:30, 13:30, 16:00, 16:30),
-  with the 1.5× depth filter on the restocking side. Best PF/n trade-off.
-- **Workhorse** — all session hours minus three documented dead zones
-  (10:00–10:30, 12:00–12:30, 13:00–13:30), with depth filter. Most
-  triggers, smallest edge per trigger, largest total contribution.
+## Choosing which to trade
+
+- **Sniper** is your default. Highest PF×n product. 8 strong buckets, no depth
+  filter, dedupe 15s.
+- **Prime-Time** when you want extra confluence — 5 buckets only, 1.5× depth filter.
+  Trades less, hits harder.
+- **Fixing Window** is a sniper inside the 16:00 fix. Specialty setup.
+- **Workhorse** is the conservative all-day variant with depth filter. Use when
+  you want to be active across the whole session at lower risk.
+- **Volume** is for boredom days. Maximum activity, tightest margins. Pull at first sign of trouble: any -$500 day cuts size to 3 lots; any -$1000 day retires the strategy until backtested again.
+
+**Don't trade them all at once unless you understand the overlap.** Sniper, Workhorse, and Volume share the same trigger — a single sweep can fire 3 of them simultaneously. The dashboard surfaces this so you don't double-count.
 
 ## Local development
 
@@ -49,125 +50,113 @@ npm run dev
 
 Open http://localhost:3000.
 
-The dashboard runs fully without the live API — all backtest data is embedded
-in `data/strategies.json` and `data/sessions.json`. The live tape panel will
-show a "not configured" state until you set the env vars below.
+The dashboard runs fully without the live API — all backtest data is embedded.
+The live tape panel will show "not configured" until env vars are set.
 
 ## Live Hertshten API integration — the 2FA problem
 
 The Hertshten API requires **dual authentication**:
 
-1. **JWT bearer token** (~30 day expiry) — obtainable via
-   `POST /api/token/` with username/password
-2. **Microsoft SSO session cookies** (~24 hour expiry) — only obtainable by
-   completing a real Microsoft 2FA flow in a browser
+1. **JWT bearer token** (~30 day expiry)
+2. **Microsoft SSO session cookies** (~24 hr expiry, requires browser 2FA)
 
-**On Vercel serverless, automating the 2FA flow is not possible** — there's
-no place to plug in Microsoft Authenticator. You have two paths:
+**On Vercel serverless, automating the 2FA flow is not possible.** Two paths:
 
-### Path A — local-only (simplest)
+### Path A — local-only
 
 Run `npm run dev` on your trading workstation. Set env vars in `.env.local`.
-Refresh cookies daily via the `browser_auth.py` script from the original
-Hertshten docs. Don't deploy anywhere.
+Refresh cookies daily via `browser_auth.py`.
 
 ### Path B — local cookie-refresh agent + Vercel deploy
 
-Run a small daemon on a local machine that:
+Run a daemon on a local machine that:
 1. Wakes up every ~20 hours
 2. Runs `browser_auth.py` (Selenium + 2FA approval)
 3. Reads the resulting `session_cookies.pkl`
-4. Pushes the cookies to Vercel as env vars via the Vercel CLI:
+4. Pushes the cookies to Vercel:
    ```bash
    vercel env rm HERTSHTEN_COOKIES production --yes
    echo "sessionid=...; csrftoken=..." | vercel env add HERTSHTEN_COOKIES production
    vercel redeploy --prod
    ```
 
-The dashboard fetches today's tape on-demand via `/api/tas/today` and
-re-analyzes it through the same trigger logic that built the backtest.
-
 ### Caveat on product codes
 
-The Hertshten docs document SONIA **spreads** (`SONZ25-H26`, `SONH26-M26`,
-etc.). The outright product code `SONZ26` may or may not work — the API
-adapter will return a clear error if it doesn't. Verify the correct code
-with your desk and update `HERTSHTEN_PRODUCT` accordingly.
+Documented Hertshten products are SONIA **spreads** (`SONZ25-H26`, etc.). The
+outright code `SONZ26` may or may not work — verify with your desk and update
+`HERTSHTEN_PRODUCT` accordingly.
 
 ## Deploy to Vercel
 
 ```bash
-# Install Vercel CLI if you don't have it
 npm i -g vercel
-
-# From the project root
 vercel login
-vercel             # first deploy → preview URL
-vercel --prod      # promote to production
+vercel
+vercel --prod
+```
 
-# Set env vars (when ready for live API)
+Or import the GitHub repo at https://vercel.com/new — Next.js auto-detected.
+
+For live API:
+```bash
 vercel env add HERTSHTEN_API_BASE production
 vercel env add HERTSHTEN_JWT production
 vercel env add HERTSHTEN_COOKIES production
 vercel env add HERTSHTEN_PRODUCT production
 ```
 
-Or import the GitHub repo at https://vercel.com/new and configure env vars
-through the web dashboard.
-
 ## Push to GitHub
 
 ```bash
-# From the project root, after `git init`
 git remote add origin git@github.com:YOUR_USERNAME/sonz26-dashboard.git
-git branch -M main
 git push -u origin main
+```
+
+The .env.local file is **gitignored** — your token will not be pushed. Verify:
+```bash
+git check-ignore .env.local   # should print: .env.local
 ```
 
 ## Project structure
 
 ```
 app/
-  globals.css            — fonts, paper-grain texture, recharts overrides
-  layout.tsx             — root layout
-  page.tsx               — composes all components
-  api/tas/today/route.ts — live API endpoint (GET)
+  globals.css            — fonts, paper-grain, recharts overrides
+  layout.tsx
+  page.tsx               — composes 5 strategy cards in 2+3 grid
+  api/tas/today/route.ts — live API endpoint
 components/
-  Header.tsx             — top bar with UK time, session status
-  StrategyCard.tsx       — main strategy display unit (×3)
-  RecommendationPanel.tsx — live "what to take now" panel
-  PerformanceChart.tsx   — cumulative P&L equity curves
-  TODHeatmap.tsx         — when each strategy is active across the day
-  SampleFacts.tsx        — rung-1 tape characterization summary
-  LiveTapePanel.tsx      — Hertshten API status + diagnostics
+  Header.tsx             — top bar with UK time + session status
+  StrategyCard.tsx       — main strategy display unit (×5)
+  RecommendationPanel.tsx — live "what to take now"
+  PerformanceChart.tsx   — 5 cumulative equity curves
+  TODHeatmap.tsx         — 5×21 grid of active/dormant cells
+  SampleFacts.tsx        — rung-1 tape characterization
+  LiveTapePanel.tsx      — Hertshten API status + 5-strategy diagnostics
   ui/                    — ConfidenceRing, StatusBadge, MetricStack
 lib/
-  strategies.ts          — Strategy[] with full 10-field specs + backtest data
-  recommendation.ts      — evaluates current state, returns ACTIVE/PRIMED/DORMANT
+  strategies.ts          — Strategy[] with full specs (5 strategies)
+  recommendation.ts      — evaluates state, returns ACTIVE/PRIMED/DORMANT
   api.ts                 — Hertshten adapter (JWT + cookies)
-  stream-analyzer.ts     — incremental backtest on new tape
-  format.ts              — number/time formatters
+  stream-analyzer.ts     — incremental backtest for all 5 strategies
+  format.ts
 data/
-  strategies.json        — backtest stats per strategy + per-session P&L
+  strategies.json        — backtest data per strategy + per-session P&L
   sessions.json          — 22-session OHLC, RV, regime
 ```
 
 ## Doctrine the dashboard enforces
 
-- **Three losers, day done.** Hard rule. Surfaced in the UI when triggered.
-- **Risk does not scale up.** Always 5 lots × 2t stop = $300 cap nominal,
-  $432 cap with 1t adverse slip.
-- **Targets only tighten.** Stops only move toward break-even, never away.
-- **Pick. Defend.** No A/B options. The recommendation engine picks one.
+- **Three losers, day done.** Hard rule.
+- **Risk does not scale up.** Always 5 lots × 2t stop = $300 nominal cap.
+- **Targets only tighten.** Stops only move toward break-even.
+- **Volume Fade has its own kill switch.** Cut size after −$500, retire after −$1,000.
 
 ## Known limitations
 
-- 22 sessions is a small sample. PFs ≥ 2 should be treated as upper bounds;
-  PFs near 1.3 are at the inclusion floor and decay-sensitive.
-- The 16:00–16:30 fixing-window bucket carries 24% of total backtest P&L.
-  If LSEG fixing protocol changes timing, the global edge will be impacted.
-- The dataset's mid-sample regime shift (5-min RV decayed roughly in half)
-  is not yet modeled as a regime filter — strategies trade both regimes
-  uniformly. The LOW-vol bucket per strategy is small (n=27 to n=32).
-- Live API integration depends on the local cookie-refresh agent pattern.
-  No agent ⇒ embedded data only.
+- 22 sessions is a small sample. PFs ≥ 2 should be treated as upper bounds.
+- The 16:00–16:30 bucket carries 24% of total backtest P&L. Protect it.
+- Mid-sample regime shift (5-min RV halved) not yet a regime filter.
+- Live API depends on the local cookie-refresh agent pattern.
+- Sniper, Workhorse, and Volume share the same trigger — running all three
+  simultaneously triple-counts most setups. **Pick. Defend.**

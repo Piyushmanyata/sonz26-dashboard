@@ -1,4 +1,4 @@
-// Live recommendation logic
+// Live recommendation logic — 5 strategies
 // Takes current UK time + (optionally) live tape state, returns active setups
 // with confidence + plain-language reasoning.
 
@@ -12,19 +12,32 @@ export interface ActiveRec {
 }
 
 export interface DeskState {
-  ukMinuteOfDay: number;     // 0..1439
+  ukMinuteOfDay: number;
   isWeekday: boolean;
-  rvRegime?: "HIGH" | "LOW";  // optional live regime — if unknown, neutral
-  recentStops?: number;       // session-level stop count
+  rvRegime?: "HIGH" | "LOW";
+  recentStops?: number;
 }
 
-/**
- * Determine the active state for each strategy given the current desk state.
- * - ACTIVE = trigger window open + all preconditions met
- * - PRIMED = window opens within 15 minutes
- * - DORMANT = outside window but tradeable elsewhere
- * - DEAD_ZONE = explicitly excluded time bucket
- */
+const reasoningById = (
+  id: Strategy["id"],
+  bucketLabel: string | undefined
+): string => {
+  switch (id) {
+    case "sniper":
+      return `Sniper window ${bucketLabel ?? ""} live. Wait for spread 1→2 + signed aggressor; passive limit on consumed side.`;
+    case "prime":
+      return `Prime bucket ${bucketLabel ?? ""} active. Same trigger, but only fire if restock side ≥ 1.5× the other side.`;
+    case "fixing":
+      return `Fixing window ${bucketLabel ?? ""} live. Highest expectancy bucket — sniper-rate on every sweep.`;
+    case "workhorse":
+      return `Workhorse live in ${bucketLabel ?? ""}. Conservative variant — depth filter required.`;
+    case "volume":
+      return `Volume Fade live in ${bucketLabel ?? ""}. No depth filter — trade fast but cap losses hard.`;
+    default:
+      return `Window active.`;
+  }
+};
+
 export function evaluateStrategies(state: DeskState): ActiveRec[] {
   const recs: ActiveRec[] = [];
 
@@ -34,14 +47,14 @@ export function evaluateStrategies(state: DeskState): ActiveRec[] {
     let confidenceNow = s.confidence;
 
     if (!state.isWeekday) {
-      status = "DORMANT";
-      reasoning = "Weekend — futures market closed.";
-      confidenceNow = 0;
-      recs.push({ strategy: s, status, reasoning, confidenceNow });
+      recs.push({
+        strategy: s, status: "DORMANT",
+        reasoning: "Weekend — futures market closed.",
+        confidenceNow: 0,
+      });
       continue;
     }
 
-    // Check if current minute is in any active bucket
     const inActive = s.buckets.some(
       b => state.ukMinuteOfDay >= b.start && state.ukMinuteOfDay < b.end
     );
@@ -54,18 +67,12 @@ export function evaluateStrategies(state: DeskState): ActiveRec[] {
 
     if (inDead) {
       status = "DEAD_ZONE";
-      reasoning = "In one of the documented dead zones (avg PF < 0.7). Wait.";
+      reasoning = "Documented dead zone (avg PF < 0.7). Wait it out.";
       confidenceNow = 0;
     } else if (inActive) {
       status = "ACTIVE";
       const bucket = s.buckets.find(b => state.ukMinuteOfDay >= b.start && state.ukMinuteOfDay < b.end);
-      if (s.id === "fixing") {
-        reasoning = `Fixing window open (${bucket?.label}). Watch for spread-widening sweeps; PF 6.37 here.`;
-      } else if (s.id === "prime") {
-        reasoning = `Prime bucket ${bucket?.label} active. Wait for the 1→2 spread widen + restock-side depth ≥ 1.5×.`;
-      } else {
-        reasoning = `Live in ${bucket?.label}. Workhorse trigger valid; expect 1–2 setups in this slot.`;
-      }
+      reasoning = reasoningById(s.id, bucket?.label);
     } else {
       status = "DORMANT";
       if (minutesToNext === Infinity || minutesToNext > 60) {
@@ -80,13 +87,11 @@ export function evaluateStrategies(state: DeskState): ActiveRec[] {
       }
     }
 
-    // Regime adjustment
     if (state.rvRegime === "LOW" && s.byRegimeLow.n < 30) {
       reasoning += " ⚠ LOW-vol regime: small sample (<30 triggers in this regime), edge is provisional.";
       confidenceNow = Math.max(0, confidenceNow - 8);
     }
 
-    // Stop-out de-rating
     if (state.recentStops && state.recentStops >= 2) {
       reasoning += ` Two stops already today — cool off.`;
       confidenceNow = Math.round(confidenceNow * 0.5);
@@ -102,13 +107,21 @@ export function evaluateStrategies(state: DeskState): ActiveRec[] {
   return recs;
 }
 
-/** Get the headline recommendation: which one to focus on right now. */
+/** Get the headline recommendation: which one to focus on right now.
+ *  Prefer strategies in this order: sniper > prime > fixing > workhorse > volume,
+ *  among those that are ACTIVE, weighted by confidence × expectancy. */
 export function topRecommendation(recs: ActiveRec[]): ActiveRec | null {
-  const active = recs.filter(r => r.status === "ACTIVE");
+  const active = recs.filter(r => r.status === "ACTIVE" && r.confidenceNow > 0);
   if (active.length === 0) return null;
-  // Prefer highest confidence-now × strategy expectancy
-  return active.reduce((a, b) =>
-    (a.confidenceNow * a.strategy.expectancyPerTrade) >
-    (b.confidenceNow * b.strategy.expectancyPerTrade) ? a : b
-  );
+
+  // Score = confidence × per-trade expectancy × category multiplier
+  const categoryWeight: Record<Strategy["category"], number> = {
+    rare: 1.2, selective: 1.1, core: 1.0, volume: 0.7,
+  };
+
+  return active.reduce((best, cur) => {
+    const score = (rec: ActiveRec) =>
+      rec.confidenceNow * rec.strategy.expectancyPerTrade * categoryWeight[rec.strategy.category];
+    return score(cur) > score(best) ? cur : best;
+  });
 }
